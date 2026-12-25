@@ -1240,12 +1240,18 @@ fn assemble_with_unit_pattern(
                 "other"
             }
         } else {
-            crate::intl::data::plural_cardinal(
+            let scaled = exponent.unwrap_or(0) != 0 || compact.map_or(0, |(_, scale)| scale) != 0;
+            let cat = crate::intl::data::plural_cardinal(
                 o_lang(o),
                 value.abs().trunc() as u64,
                 value.is_finite() && value.fract() != 0.0,
                 0,
-            )
+            );
+            if scaled && cat == "one" {
+                "other"
+            } else {
+                cat
+            }
         };
         unit_pattern_of(o, category)
     } else {
@@ -1695,7 +1701,7 @@ fn format_to_parts(i: &mut Interp, this: &Value, x: &Value) -> Result<Value, Val
             let ob = i.new_object();
             set_data(&ob, "type", Value::str(t));
             // Localize the digits of numeric parts to the numbering system.
-            let v = if matches!(t, "integer" | "fraction") {
+            let v = if matches!(t, "integer" | "fraction" | "exponentInteger") {
                 xlate_digits(&v, &nu)
             } else {
                 v
