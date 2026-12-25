@@ -6,6 +6,11 @@ pub fn number_symbols(lang: &str, region: &str) -> (&'static str, &'static str, 
     // (decimal, group, (primary_group, secondary_group))
     match (lang, region) {
         ("en", "IN") | ("hi", _) | ("bn", "IN") | ("ta", "IN") => (".", ",", (3, 2)),
+        // Regions whose plain-number separators differ from their language defaults (CLDR).
+        // de-AT, fr-CH and pt-CV also override currency separators in `currency_number_symbols`.
+        ("en", "CH") => (".", "'", (3, 3)),
+        ("de", "AT") | ("pt", "CV") => (",", "\u{00a0}", (3, 3)),
+        ("fr", "CH") => (",", "'", (3, 3)),
         ("ku", _)
         | ("de", _)
         | ("es", "ES")
@@ -25,6 +30,20 @@ pub fn number_symbols(lang: &str, region: &str) -> (&'static str, &'static str, 
         ("pt", _) => (",", ".", (3, 3)),
         // English, Japanese, Chinese, Korean, and the default: "." decimal, "," group, 3;3.
         _ => (".", ",", (3, 3)),
+    }
+}
+
+/// Currency-specific (decimal, group, (primary_group, secondary_group)) symbols when a locale
+/// uses different separators for `style: 'currency'` than for plain numbers (CLDR).
+pub fn currency_number_symbols(
+    lang: &str,
+    region: &str,
+) -> Option<(&'static str, &'static str, (usize, usize))> {
+    match (lang, region) {
+        ("de", "AT") => Some((",", ".", (3, 3))),
+        ("fr", "CH") => Some((".", "'", (3, 3))),
+        ("pt", "CV") => Some(("$", "\u{00a0}", (3, 3))),
+        _ => None,
     }
 }
 
