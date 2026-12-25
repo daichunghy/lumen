@@ -668,29 +668,33 @@ fn op_rm(ctx: &mut Ctx, _this: Value, args: &[Value]) -> Result<Value, Value> {
     } else {
         trimmed
     };
-    let result = std::fs::symlink_metadata(path).and_then(|metadata| {
-        if metadata.is_dir() {
-            // Reject a final dot before remove_dir_all can empty the directory
-            // and only then fail to remove the dot entry.
-            #[cfg(unix)]
-            if path == "." || path.ends_with("/.") {
-                return Err(std::io::Error::from_raw_os_error(22));
-            }
-            if recursive {
-                std::fs::remove_dir_all(path)
-            } else {
-                std::fs::remove_dir(path)
-            }
-        } else if path.len() != p.len() {
-            Err(std::io::ErrorKind::NotADirectory.into())
+    let metadata = match std::fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        // `force` swallows a missing path, as Node's rmSync does.
+        Err(e) if force && e.kind() == std::io::ErrorKind::NotFound => return Ok(Value::Undefined),
+        Err(e) => return Err(fs_error(ctx, "lstat", &p, &e)),
+    };
+    let result = if metadata.is_dir() {
+        // Reject a final dot before remove_dir_all can empty the directory
+        // and only then fail to remove the dot entry.
+        #[cfg(unix)]
+        let invalid_dot = path == "." || path.ends_with("/.");
+        #[cfg(not(unix))]
+        let invalid_dot = false;
+        if invalid_dot {
+            Err(std::io::Error::from_raw_os_error(22))
+        } else if recursive {
+            std::fs::remove_dir_all(path)
         } else {
-            std::fs::remove_file(path)
+            std::fs::remove_dir(path)
         }
-    });
+    } else if path.len() != p.len() {
+        Err(std::io::ErrorKind::NotADirectory.into())
+    } else {
+        std::fs::remove_file(path)
+    };
     match result {
         Ok(()) => Ok(Value::Undefined),
-        // `force` swallows a missing path, as Node's rmSync does.
-        Err(e) if force && e.kind() == std::io::ErrorKind::NotFound => Ok(Value::Undefined),
         Err(e) => Err(fs_error(ctx, "rm", &p, &e)),
     }
 }
