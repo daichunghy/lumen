@@ -1239,6 +1239,21 @@ fn assemble_with_unit_pattern(
             } else {
                 "other"
             }
+        } else if lang == "ar" {
+            let scaled = exponent.unwrap_or(0) != 0 || compact.map_or(0, |(_, scale)| scale) != 0;
+            if scaled || !finite || value.fract() != 0.0 {
+                "other"
+            } else {
+                let n = value.abs().trunc() as u64;
+                match n % 100 {
+                    0 if n == 0 => "zero",
+                    1 if n == 1 => "one",
+                    2 if n == 2 => "two",
+                    3..=10 => "few",
+                    11..=99 => "many",
+                    _ => "other",
+                }
+            }
         } else {
             crate::intl::data::plural_cardinal(
                 o_lang(o),
@@ -1668,21 +1683,25 @@ fn format_to_parts(i: &mut Interp, this: &Value, x: &Value) -> Result<Value, Val
     } else if style == "unit" && (finite || lang == "sw") {
         // Rebuild the unit affixes around the number using the CLDR pattern.
         if let Some(pat) = unit_pattern {
-            let (pre, post) = pat.split_once("{0}").unwrap_or(("", ""));
-            let num_only = whole
-                .strip_prefix(pre)
-                .and_then(|s| s.strip_suffix(post))
-                .unwrap_or(&whole);
-            let mut p = unit_affix_parts(pre, true);
-            // A compact affix inside the unit pattern ("1,2 k km") is still a compact part.
-            let affix = if get_str(&o, "__nf_notation") == "compact" {
-                "compact"
+            if let Some((pre, post)) = pat.split_once("{0}") {
+                let num_only = whole
+                    .strip_prefix(pre)
+                    .and_then(|s| s.strip_suffix(post))
+                    .unwrap_or(&whole);
+                let mut p = unit_affix_parts(pre, true);
+                // A compact affix inside the unit pattern ("1,2 k km") is still a compact part.
+                let affix = if get_str(&o, "__nf_notation") == "compact" {
+                    "compact"
+                } else {
+                    "literal"
+                };
+                p.extend(decompose_parts(num_only, affix, dec, grp, loc_nan(&o)));
+                p.extend(unit_affix_parts(post, false));
+                p
             } else {
-                "literal"
-            };
-            p.extend(decompose_parts(num_only, affix, dec, grp, loc_nan(&o)));
-            p.extend(unit_affix_parts(post, false));
-            p
+                // Placeholder-free forms such as Arabic singular/dual ("سنة", "شهران").
+                vec![("unit", pat.to_string())]
+            }
         } else {
             decompose_parts(&whole, &suffix_type_of(&o), dec, grp, loc_nan(&o))
         }
